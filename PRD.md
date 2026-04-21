@@ -1,16 +1,21 @@
-# TripFlow - Product Requirements Document
+# Tinerari - Product Requirements Document
 
 ## 1. Executive Summary
 
 ### 1.1 Product Vision
-TripFlow is a modern, intuitive trip planning application that helps travelers organize their adventures with day-by-day itineraries, interactive maps, and budget tracking. Built with a focus on simplicity and offline-first functionality, TripFlow enables users to plan trips collaboratively while maintaining full control of their data.
+Tinerari is a modern, intuitive trip planning application that helps travelers organize their adventures with day-by-day itineraries, interactive maps, and budget tracking. Built with a focus on simplicity and offline-first functionality, Tinerari enables users to plan trips collaboratively while maintaining full control of their data.
 
-### 1.2 Target Audience
+### 1.2 Brand
+- **Name**: Tinerari (from "itinerary" — clipped, musical, memorable)
+- **Tagline**: "Every day, plotted."
+- **Personality**: Warm, precise, worldly — like a well-traveled friend
+
+### 1.3 Target Audience
 - **Primary**: Solo travelers and couples aged 25-45 who plan 2-14 day trips
 - **Secondary**: Friend groups planning group travel
 - **Tertiary**: Travel bloggers and content creators documenting journeys
 
-### 1.3 Success Metrics
+### 1.4 Success Metrics
 - User can create a complete 7-day trip itinerary in under 10 minutes
 - 90%+ of users return to edit their trips within 48 hours
 - Zero data loss with offline-first architecture
@@ -27,7 +32,7 @@ TripFlow is a modern, intuitive trip planning application that helps travelers o
 5. **Privacy Concerns**: Commercial apps monetize travel data and preferences
 
 ### 2.2 Solution Overview
-TripFlow provides a unified, privacy-focused trip planning experience with:
+Tinerari provides a unified, privacy-focused trip planning experience with:
 - Visual day-by-day itinerary builder
 - Integrated map visualization
 - Offline-first data storage
@@ -68,7 +73,7 @@ TripFlow provides a unified, privacy-focused trip planning experience with:
 | Add Activity | Create activity with details | P0 | ✅ |
 | Edit Activity | Modify activity properties | P0 | ✅ |
 | Delete Activity | Remove with undo option | P0 | ✅ |
-| Drag-and-Drop Reordering | Reorder activities within day | P1 | ✅ |
+| Drag-and-Drop Reordering | Reorder activities within day | P1 | 🔲 |
 | Time Scheduling | Set start time and duration | P1 | 🔲 |
 | Activity Types | Categorize activities | P0 | ✅ |
 | Day Notes | Free-text notes for each day | P1 | 🔲 |
@@ -317,7 +322,7 @@ GET https://nominatim.openstreetmap.org/reverse?lat={lat}&lon={lon}&format=json
 ### 5.4 Project Structure
 
 ```
-tripflow/
+tinerari/
 ├── app/
 │   ├── page.tsx                    # Landing / Trip list
 │   ├── layout.tsx                  # Root layout
@@ -400,7 +405,7 @@ tripflow/
 
 ### 6.2 Color Palette
 ```css
-/* Primary: Stone/Warm Gray */
+/* Primary: Warm Stone */
 --stone-50: #fafaf9;
 --stone-100: #f5f5f4;
 --stone-200: #e7e5e4;
@@ -574,6 +579,6 @@ MIT License - Open source, self-hostable
 
 ---
 
-**Document Version**: 1.0  
-**Last Updated**: 2025-04-21  
+**Document Version**: 2.0  
+**Last Updated**: 2026-04-21  
 **Author**: Ayoola Salako

@@ -10,7 +10,7 @@ interface TripStore {
   currentDayId: string | null;
   
   // Trip actions
-  createTrip: (trip: Omit<Trip, 'id' | 'days' | 'createdAt' | 'updatedAt'>) => string;
+  createTrip: (trip: Omit<Trip, 'id' | 'days' | 'createdAt' | 'updatedAt' | 'endDate' | 'currency'> & { endDate?: string; currency?: string }) => string;
   updateTrip: (id: string, updates: Partial<Trip>) => void;
   deleteTrip: (id: string) => void;
   setCurrentTrip: (id: string | null) => void;
@@ -49,9 +49,11 @@ export const useTripStore = create<TripStore>()(
         const now = new Date().toISOString();
         
         // Generate days based on date range
+        // Default end date: start + 3 days if not provided
         const days: Day[] = [];
         const startDate = parseISO(tripData.startDate);
-        const endDate = parseISO(tripData.endDate);
+        const endDate = tripData.endDate ? parseISO(tripData.endDate) : addDays(startDate, 3);
+        const endDateStr = tripData.endDate || format(endDate, 'yyyy-MM-dd');
         const diffDays = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
         
         for (let i = 0; i < diffDays; i++) {
@@ -67,7 +69,9 @@ export const useTripStore = create<TripStore>()(
         const newTrip: Trip = {
           ...tripData,
           id,
+          endDate: endDateStr,
           days,
+          currency: tripData.currency || 'USD',
           createdAt: now,
           updatedAt: now
         };
@@ -77,6 +81,7 @@ export const useTripStore = create<TripStore>()(
           currentTripId: id,
           currentDayId: days[0]?.id || null
         }));
+
         
         return id;
       },
@@ -342,7 +347,7 @@ export const useTripStore = create<TripStore>()(
       }
     }),
     {
-      name: 'tripflow-storage'
+      name: 'tinerari-storage'
     }
   )
 );

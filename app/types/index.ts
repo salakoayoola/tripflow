@@ -2,6 +2,8 @@ export interface Trip {
   id: string;
   title: string;
   destination: string;
+  destinationLat?: number;
+  destinationLng?: number;
   description?: string;
   startDate: string;
   endDate: string;
@@ -105,5 +107,15 @@ export interface NominatimResult {
     state?: string;
     country?: string;
     postcode?: string;
+  };
+  namedetails?: {
+    name?: string;
+    [key: string]: string | undefined;
+  };
+  extratags?: {
+    wikimedia_commons?: string;
+    wikipedia?: string;
+    population?: string;
+    [key: string]: string | undefined;
   };
 }
