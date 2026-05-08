@@ -1,239 +1,463 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import {
-  MapContainer,
-  TileLayer,
+import "mapbox-gl/dist/mapbox-gl.css";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Map, {
   Marker,
   Popup,
-  Polyline,
-  useMap,
-} from "react-leaflet";
+  Source,
+  Layer,
+  type MapRef,
+} from "react-map-gl/mapbox";
 import { useTripStore } from "@/app/lib/store";
 import { Activity, ActivityTypeLabels } from "@/app/types";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import {
+  RouteSegment,
+  getRouteSegments,
+  haversineKm,
+} from "@/app/lib/routing";
+import { getActivityStyle } from "@/app/lib/activity-style";
 import { formatTime } from "@/app/lib/utils";
+import { MapPinned } from "lucide-react";
 
-/* ─── Numbered marker icons ────────────────────────────── */
+const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+const MAP_STYLE = "mapbox://styles/mapbox/dark-v11";
 
-const MARKER_COLORS: Record<string, string> = {
-  sightseeing: "#8B5CF6",
-  food: "#F59E0B",
-  transport: "#3B82F6",
-  accommodation: "#10B981",
-  shopping: "#EC4899",
-  activity: "#22C55E",
-  custom: "#78716C",
-};
+/* ─── Bounds helper ──────────────────────────────────────── */
 
-function createNumberedIcon(index: number, type: string): L.DivIcon {
-  const color = MARKER_COLORS[type] || MARKER_COLORS.custom;
-  return L.divIcon({
-    className: "tinerari-marker",
-    html: `
-      <div style="
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        background: ${color};
-        border: 2.5px solid white;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: white;
-        font-size: 12px;
-        font-weight: 700;
-        font-family: 'DM Sans', system-ui, sans-serif;
-      ">${index + 1}</div>
-    `,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -16],
-  });
+function computeBounds(
+  points: { lat: number; lng: number }[]
+): [[number, number], [number, number]] | null {
+  if (points.length === 0) return null;
+  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+  for (const p of points) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  return [[minLng, minLat], [maxLng, maxLat]];
 }
 
-/* ─── Map bounds / center helper ────────────────────────── */
+/* ─── Cluster helper for smart resting zoom ──────────────── */
 
-function MapController({
-  activities,
-  destinationLat,
-  destinationLng,
-}: {
-  activities: Activity[];
-  destinationLat?: number;
-  destinationLng?: number;
-}) {
-  const map = useMap();
+const CLUSTER_THRESHOLD_KM = 50;
 
-  useEffect(() => {
-    const withPlace = activities.filter((a) => a.place);
+/**
+ * Single-link agglomerative clustering by haversine distance.
+ *
+ * Used to pick a "resting zoom" that focuses on the dominant geographic
+ * cluster instead of getting dragged to a continent-wide view by outliers.
+ * Example: a Tirana day with [LHR, TIA, Durres] returns just [TIA, Durres]
+ * — LHR is far from the other two, so it forms its own one-element cluster
+ * that we ignore.
+ *
+ * Tie-broken by smaller geographic spread (most useful for tight planning).
+ */
+function dominantCluster(activities: Activity[]): Activity[] {
+  const placed = activities.filter((a) => a.place);
+  if (placed.length <= 2) return placed;
 
-    if (withPlace.length > 1) {
-      // Fit bounds to show all pins
-      const bounds = L.latLngBounds(
-        withPlace.map((a) => [a.place!.lat, a.place!.lng])
-      );
-      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
-    } else if (withPlace.length === 1) {
-      // Single pin → center on it
-      map.setView(
-        [withPlace[0].place!.lat, withPlace[0].place!.lng],
-        14,
-        { animate: true }
-      );
-    } else if (destinationLat && destinationLng) {
-      // No pins → center on trip destination
-      map.setView([destinationLat, destinationLng], 11, { animate: true });
+  // Each activity starts as its own cluster.
+  let clusters: Activity[][] = placed.map((a) => [a]);
+
+  // Merge until no more pairs are within threshold.
+  let merged = true;
+  while (merged) {
+    merged = false;
+    outer: for (let i = 0; i < clusters.length; i++) {
+      for (let j = i + 1; j < clusters.length; j++) {
+        const close = clusters[i].some((a) =>
+          clusters[j].some(
+            (b) =>
+              haversineKm(a.place!.lat, a.place!.lng, b.place!.lat, b.place!.lng) <=
+              CLUSTER_THRESHOLD_KM
+          )
+        );
+        if (close) {
+          clusters[i] = [...clusters[i], ...clusters[j]];
+          clusters.splice(j, 1);
+          merged = true;
+          break outer;
+        }
+      }
     }
-  }, [map, activities, destinationLat, destinationLng]);
+  }
 
-  return null;
+  // Pick the largest cluster; tie-break by smaller spread.
+  function spread(cluster: Activity[]): number {
+    let max = 0;
+    for (let i = 0; i < cluster.length; i++) {
+      for (let j = i + 1; j < cluster.length; j++) {
+        const d = haversineKm(
+          cluster[i].place!.lat,
+          cluster[i].place!.lng,
+          cluster[j].place!.lat,
+          cluster[j].place!.lng
+        );
+        if (d > max) max = d;
+      }
+    }
+    return max;
+  }
+
+  return clusters.reduce((best, c) => {
+    if (c.length > best.length) return c;
+    if (c.length === best.length && spread(c) < spread(best)) return c;
+    return best;
+  }, clusters[0]);
 }
 
-/* ─── Main TripMap component ─────────────────────────────── */
+/* ─── Empty state when no Mapbox token is configured ────── */
+
+function NoTokenPlaceholder() {
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-2xl bg-[hsl(var(--bg-secondary))] p-6 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[hsl(var(--accent-soft))]">
+        <MapPinned className="h-6 w-6 text-[hsl(var(--accent))]" />
+      </div>
+      <p className="font-display text-lg">Map needs a Mapbox token</p>
+      <p className="max-w-xs text-sm text-[hsl(var(--text-secondary))]">
+        Set <code className="rounded bg-[hsl(var(--border-subtle))] px-1.5 py-0.5 font-mono text-xs">NEXT_PUBLIC_MAPBOX_TOKEN</code> in
+        <code className="ml-1 rounded bg-[hsl(var(--border-subtle))] px-1.5 py-0.5 font-mono text-xs">.env.local</code> to enable
+        the map. Free tier covers 50,000 loads/month.
+      </p>
+    </div>
+  );
+}
+
+/* ─── Main TripMap ───────────────────────────────────────── */
 
 interface TripMapProps {
   tripId: string;
-  dayId?: string;
 }
 
-export function TripMap({ tripId, dayId }: TripMapProps) {
-  const trip = useTripStore((state) =>
-    state.trips.find((t) => t.id === tripId)
-  );
-  const [mounted, setMounted] = useState(false);
+export function TripMap({ tripId }: TripMapProps) {
+  const trip = useTripStore((s) => s.trips.find((t) => t.id === tripId));
+  const currentDayId = useTripStore((s) => s.currentDayId);
+  const focusedActivityId = useTripStore((s) => s.focusedActivityId);
+  const setFocusedActivity = useTripStore((s) => s.setFocusedActivity);
+  const mapRef = useRef<MapRef>(null);
+  const [routeSegments, setRouteSegments] = useState<RouteSegment[]>([]);
+  const [popupActivity, setPopupActivity] = useState<{
+    activity: Activity;
+    index: number;
+  } | null>(null);
 
+  // Switching days resets focus — the user has moved on from the focused stop.
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    setFocusedActivity(null);
+  }, [currentDayId, setFocusedActivity]);
 
-  // Collect activities (for current day, or all if no dayId)
-  const activities = useMemo(() => {
-    if (!trip) return [];
-    if (dayId) {
-      const day = trip.days.find((d) => d.id === dayId);
-      return day?.activities || [];
+  // ESC clears focus globally.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setFocusedActivity(null);
     }
-    return trip.days.flatMap((d) => d.activities);
-  }, [trip, dayId]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setFocusedActivity]);
 
-  // Activities with places — sorted by order
-  const placedActivities = useMemo(
-    () =>
-      [...activities]
+  // Activities-with-place grouped by day, ordered.
+  const placedByDay = useMemo(() => {
+    if (!trip) return [] as { dayId: string; activities: Activity[] }[];
+    return trip.days.map((d) => ({
+      dayId: d.id,
+      activities: d.activities
         .filter((a) => a.place)
         .sort((a, b) => a.order - b.order),
-    [activities]
+    }));
+  }, [trip]);
+
+  // All placed activities flat (for marker lookup, focused-activity flyTo).
+  const placedActivities = useMemo(
+    () => placedByDay.flatMap((g) => g.activities),
+    [placedByDay]
   );
 
-  // Route polyline coordinates
-  const routeCoords: [number, number][] = useMemo(
+  // Activities to focus on. We restrict to the dominant geographic cluster
+  // so a single outlier (e.g., a departure airport on a different continent)
+  // doesn't drag the resting zoom to a world view.
+  const focusActivities = useMemo(() => {
+    if (currentDayId) {
+      const g = placedByDay.find((g) => g.dayId === currentDayId);
+      if (g && g.activities.length > 0) return dominantCluster(g.activities);
+    }
+    return dominantCluster(placedActivities);
+  }, [currentDayId, placedByDay, placedActivities]);
+
+  // Stable key over per-day waypoints — re-fetch routes when coords OR
+  // user-chosen transit modes change.
+  const routeKey = useMemo(
     () =>
-      placedActivities.map((a) => [a.place!.lat, a.place!.lng] as [number, number]),
-    [placedActivities]
+      placedByDay
+        .map((g) =>
+          g.activities
+            .map(
+              (a) =>
+                `${a.place!.lat},${a.place!.lng}:${a.transitMode ?? "auto"}`
+            )
+            .join("|")
+        )
+        .join("//"),
+    [placedByDay]
   );
 
-  // Map center — use destination coords, or first activity, or world center
-  const center: [number, number] = useMemo(() => {
-    if (trip?.destinationLat && trip?.destinationLng) {
-      return [trip.destinationLat, trip.destinationLng];
-    }
-    if (placedActivities.length > 0) {
-      return [placedActivities[0].place!.lat, placedActivities[0].place!.lng];
-    }
-    return [41.3275, 19.8187]; // Tirana, Albania — better than Tokyo as default
-  }, [trip, placedActivities]);
+  // Fetch routes per day group, honoring per-segment mode overrides.
+  useEffect(() => {
+    const groups = placedByDay
+      .map((g) =>
+        g.activities.map((a) => ({
+          lat: a.place!.lat,
+          lng: a.place!.lng,
+          outgoingMode: a.transitMode,
+        }))
+      )
+      .filter((wps) => wps.length >= 2);
 
-  if (!mounted) {
-    return (
-      <div className="flex h-full w-full items-center justify-center rounded-2xl bg-[hsl(38_25%_97%)]">
-        <p className="text-sm text-[hsl(30_6%_62%)]">Loading map…</p>
-      </div>
-    );
-  }
+    if (groups.length === 0) {
+      setRouteSegments([]);
+      return;
+    }
 
+    let cancelled = false;
+    Promise.all(groups.map((wps) => getRouteSegments(wps)))
+      .then((perDay) => {
+        if (!cancelled) setRouteSegments(perDay.flat());
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
+
+  // Pan/zoom to fit when current day changes.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || focusActivities.length === 0) return;
+    if (focusActivities.length === 1) {
+      const a = focusActivities[0];
+      map.flyTo({
+        center: [a.place!.lng, a.place!.lat],
+        zoom: 14,
+        duration: 700,
+      });
+    } else {
+      const points = focusActivities.map((a) => ({
+        lat: a.place!.lat,
+        lng: a.place!.lng,
+      }));
+      const b = computeBounds(points);
+      if (b) {
+        map.fitBounds(b, {
+          padding: { top: 80, bottom: 80, left: 80, right: 80 },
+          maxZoom: 15,
+          duration: 700,
+        });
+      }
+    }
+  }, [focusActivities]);
+
+  // Zoom in tight when the user clicks a single activity card.
+  // Runs AFTER the day-fit effect, so clicking always wins.
+  useEffect(() => {
+    if (!focusedActivityId) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const target = placedActivities.find((a) => a.id === focusedActivityId);
+    if (!target) return;
+    map.flyTo({
+      center: [target.place!.lng, target.place!.lat],
+      zoom: 16,
+      duration: 600,
+      essential: true,
+    });
+  }, [focusedActivityId, placedActivities]);
+
+  // GeoJSON for route polylines (one feature per segment).
+  // Mapbox coords are [lng, lat] — our routing uses [lat, lng].
+  const routeFeatures = useMemo(
+    () => ({
+      type: "FeatureCollection" as const,
+      features: routeSegments.map((seg) => ({
+        type: "Feature" as const,
+        properties: { mode: seg.mode },
+        geometry: {
+          type: "LineString" as const,
+          coordinates: seg.coords.map(([lat, lng]) => [lng, lat]),
+        },
+      })),
+    }),
+    [routeSegments]
+  );
+
+  if (!MAPBOX_TOKEN) return <NoTokenPlaceholder />;
   if (!trip) return null;
 
+  const initialLng = trip.destinationLng ?? 0;
+  const initialLat = trip.destinationLat ?? 20;
+  const initialZoom = trip.destinationLat ? 11 : 2;
+
   return (
-    <div className="h-full w-full overflow-hidden rounded-2xl">
-      <MapContainer
-        center={center}
-        zoom={trip?.destinationLat ? 11 : 4}
-        scrollWheelZoom={true}
-        className="h-full w-full"
+    <div className="relative h-full w-full overflow-hidden rounded-2xl">
+      <Map
+        ref={mapRef}
+        mapboxAccessToken={MAPBOX_TOKEN}
+        mapStyle={MAP_STYLE}
+        initialViewState={{
+          longitude: initialLng,
+          latitude: initialLat,
+          zoom: initialZoom,
+        }}
+        style={{ width: "100%", height: "100%" }}
+        onClick={() => {
+          setPopupActivity(null);
+          setFocusedActivity(null);
+        }}
       >
-        {/* Warm-toned tiles that match the Tinerari aesthetic */}
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-
-        {/* Smart centering/bounds */}
-        <MapController
-          activities={activities}
-          destinationLat={trip.destinationLat}
-          destinationLng={trip.destinationLng}
-        />
-
-        {/* Route polyline connecting activities in order */}
-        {routeCoords.length >= 2 && (
-          <Polyline
-            positions={routeCoords}
-            pathOptions={{
-              color: "hsl(16, 75%, 54%)",
-              weight: 2.5,
-              opacity: 0.6,
-              dashArray: "8 6",
-              lineCap: "round",
+        {/* Route polylines — one layer per transit mode so each gets its own
+            dash + width (Mapbox doesn't support data-driven dasharray). */}
+        <Source id="routes" type="geojson" data={routeFeatures}>
+          <Layer
+            id="route-walking"
+            type="line"
+            filter={["==", ["get", "mode"], "walking"]}
+            paint={{
+              "line-color": "#10B981",
+              "line-width": 3.5,
+              "line-opacity": 0.9,
+              "line-dasharray": [0.4, 1.2],
             }}
+            layout={{ "line-cap": "round", "line-join": "round" }}
           />
-        )}
+          <Layer
+            id="route-cycling"
+            type="line"
+            filter={["==", ["get", "mode"], "cycling"]}
+            paint={{
+              "line-color": "#3B82F6",
+              "line-width": 3.5,
+              "line-opacity": 0.9,
+              "line-dasharray": [1, 0.6],
+            }}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+          />
+          <Layer
+            id="route-driving"
+            type="line"
+            filter={["==", ["get", "mode"], "driving"]}
+            paint={{
+              "line-color": "hsl(16, 75%, 58%)",
+              "line-width": 4,
+              "line-opacity": 0.85,
+            }}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+          />
+          <Layer
+            id="route-flight"
+            type="line"
+            filter={["==", ["get", "mode"], "flight"]}
+            paint={{
+              "line-color": "#8B5CF6",
+              "line-width": 2.5,
+              "line-opacity": 0.75,
+              "line-dasharray": [1.5, 1],
+            }}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+          />
+        </Source>
 
-        {/* Numbered markers */}
-        {placedActivities.map((activity, index) => (
-          <Marker
-            key={activity.id}
-            position={[activity.place!.lat, activity.place!.lng]}
-            icon={createNumberedIcon(index, activity.type)}
-          >
-            <Popup>
-              <div className="min-w-[180px] p-1">
-                <div className="flex items-center gap-2">
-                  <div
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
-                    style={{
-                      background:
-                        MARKER_COLORS[activity.type] || MARKER_COLORS.custom,
-                    }}
-                  >
-                    {index + 1}
-                  </div>
-                  <h4 className="text-sm font-semibold">{activity.title}</h4>
-                </div>
-                <p className="mt-1 text-xs text-gray-500">
-                  {activity.place!.name}
-                </p>
-                {activity.startTime && (
-                  <p className="mt-0.5 text-xs text-gray-400">
-                    {formatTime(activity.startTime)}
-                  </p>
-                )}
-                <span
-                  className="mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium text-white"
+        {/* Numbered markers — per-day numbering, faded when not the current day. */}
+        {placedByDay.flatMap((group) =>
+          group.activities.map((activity, index) => {
+            const faded = !!currentDayId && group.dayId !== currentDayId;
+            const style = getActivityStyle(activity.type);
+            return (
+              <Marker
+                key={activity.id}
+                longitude={activity.place!.lng}
+                latitude={activity.place!.lat}
+                anchor="center"
+                onClick={(e) => {
+                  e.originalEvent.stopPropagation();
+                  setPopupActivity({ activity, index });
+                }}
+              >
+                <div
                   style={{
-                    background:
-                      MARKER_COLORS[activity.type] || MARKER_COLORS.custom,
+                    width: 28,
+                    height: 28,
+                    borderRadius: "50%",
+                    background: style.hex,
+                    border: "2.5px solid white",
+                    boxShadow: `0 2px 8px rgba(0,0,0,${faded ? 0.15 : 0.3})`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: "white",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    fontFamily: "'DM Sans', system-ui, sans-serif",
+                    opacity: faded ? 0.45 : 1,
+                    transition: "opacity 0.25s ease",
+                    cursor: "pointer",
                   }}
                 >
-                  {ActivityTypeLabels[activity.type] || activity.type}
-                </span>
+                  {index + 1}
+                </div>
+              </Marker>
+            );
+          })
+        )}
+
+        {/* Popup */}
+        {popupActivity && (
+          <Popup
+            longitude={popupActivity.activity.place!.lng}
+            latitude={popupActivity.activity.place!.lat}
+            anchor="bottom"
+            offset={20}
+            closeButton={false}
+            closeOnClick={false}
+            onClose={() => setPopupActivity(null)}
+            className="tripflow-popup"
+          >
+            <div className="min-w-[180px] p-1">
+              <div className="flex items-center gap-2">
+                <div
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                  style={{
+                    background: getActivityStyle(popupActivity.activity.type).hex,
+                  }}
+                >
+                  {popupActivity.index + 1}
+                </div>
+                <h4 className="text-sm font-semibold">
+                  {popupActivity.activity.title}
+                </h4>
               </div>
-            </Popup>
-          </Marker>
-        ))}
-      </MapContainer>
+              <p className="mt-1 text-xs text-gray-500">
+                {popupActivity.activity.place!.name}
+              </p>
+              {popupActivity.activity.startTime && (
+                <p className="mt-0.5 text-xs text-gray-400">
+                  {formatTime(popupActivity.activity.startTime)}
+                </p>
+              )}
+              <span
+                className="mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium text-white"
+                style={{
+                  background: getActivityStyle(popupActivity.activity.type).hex,
+                }}
+              >
+                {ActivityTypeLabels[popupActivity.activity.type] ||
+                  popupActivity.activity.type}
+              </span>
+            </div>
+          </Popup>
+        )}
+      </Map>
     </div>
   );
 }

@@ -1,30 +1,30 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  /* Core palette — warm ivory × deep ink */
-  --bg-primary: 42 33% 98%;
-  --bg-secondary: 38 25% 95%;
-  --bg-elevated: 0 0% 100%;
-  --bg-glass: 0 0% 100% / 0.72;
-  
-  --text-primary: 30 15% 12%;
-  --text-secondary: 30 8% 42%;
-  --text-tertiary: 30 6% 62%;
-  --text-inverse: 42 33% 98%;
-  
-  --border: 30 12% 90%;
-  --border-subtle: 30 8% 94%;
-  --ring: 30 15% 12%;
-  
-  /* Accent: warm coral → terracotta */
-  --accent: 16 75% 54%;
-  --accent-hover: 16 75% 48%;
-  --accent-soft: 16 55% 94%;
-  --accent-foreground: 0 0% 100%;
+  /* Core palette — deep warm ink (FlightQ / Flighty inspired).
+     Light theme tokens are kept as commented references for the future
+     theme toggle, but the live values below are the dark defaults. */
+  --bg-primary: 30 10% 7%;       /* near-black, faint warm tint */
+  --bg-secondary: 30 8% 11%;     /* card surface */
+  --bg-elevated: 30 8% 14%;      /* hover / popover surface */
+  --bg-glass: 30 10% 9% / 0.72;
+
+  --text-primary: 42 33% 96%;    /* warm off-white */
+  --text-secondary: 30 8% 70%;
+  --text-tertiary: 30 6% 50%;
+  --text-inverse: 30 15% 12%;
+
+  --border: 30 8% 18%;
+  --border-subtle: 30 8% 14%;
+  --ring: 42 33% 96%;
+
+  /* Accent: warm coral — punches in dark, same as light */
+  --accent: 16 75% 58%;
+  --accent-hover: 16 75% 64%;
+  --accent-soft: 16 60% 18%;
+  --accent-foreground: 30 15% 8%;
   
   /* Activity type tokens */
   --sightseeing: 265 60% 62%;
@@ -48,11 +48,11 @@
   --radius-xl: 28px;
   --radius-full: 9999px;
   
-  /* Shadows – warm-tinted */
-  --shadow-sm: 0 1px 2px hsl(30 20% 10% / 0.04);
-  --shadow-md: 0 4px 12px hsl(30 20% 10% / 0.06), 0 1px 3px hsl(30 20% 10% / 0.04);
-  --shadow-lg: 0 12px 36px hsl(30 20% 10% / 0.08), 0 4px 12px hsl(30 20% 10% / 0.04);
-  --shadow-xl: 0 24px 64px hsl(30 20% 10% / 0.12), 0 8px 20px hsl(30 20% 10% / 0.06);
+  /* Shadows — softer in dark, just hint elevation */
+  --shadow-sm: 0 1px 2px hsl(0 0% 0% / 0.4);
+  --shadow-md: 0 4px 12px hsl(0 0% 0% / 0.45), 0 1px 3px hsl(0 0% 0% / 0.3);
+  --shadow-lg: 0 12px 36px hsl(0 0% 0% / 0.5), 0 4px 12px hsl(0 0% 0% / 0.3);
+  --shadow-xl: 0 24px 64px hsl(0 0% 0% / 0.55), 0 8px 20px hsl(0 0% 0% / 0.35);
   
   /* Transitions */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -61,9 +61,9 @@
   /* shadcn compatibility */
   --background: var(--bg-primary);
   --foreground: var(--text-primary);
-  --card: 0 0% 100%;
+  --card: var(--bg-secondary);
   --card-foreground: var(--text-primary);
-  --popover: 0 0% 100%;
+  --popover: var(--bg-elevated);
   --popover-foreground: var(--text-primary);
   --primary: var(--accent);
   --primary-foreground: var(--accent-foreground);
@@ -94,7 +94,7 @@
   }
 
   body {
-    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background: hsl(var(--bg-primary));
     color: hsl(var(--text-primary));
     line-height: 1.6;
@@ -103,13 +103,13 @@
 
   /* Serif display heading */
   .font-display {
-    font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    font-family: Georgia, "Times New Roman", serif;
     letter-spacing: -0.02em;
     line-height: 1.1;
   }
 
   .font-mono {
-    font-family: 'JetBrains Mono', 'SF Mono', monospace;
+    font-family: "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     letter-spacing: -0.03em;
   }
 
@@ -258,7 +258,7 @@
 .leaflet-container {
   z-index: 1;
   border-radius: var(--radius-lg);
-  font-family: 'DM Sans', -apple-system, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .leaflet-popup-content-wrapper {
@@ -269,7 +269,7 @@
 
 .leaflet-popup-content {
   margin: 12px 16px !important;
-  font-family: 'DM Sans', sans-serif !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
   font-size: 14px !important;
 }
 

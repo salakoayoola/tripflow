@@ -36,6 +36,11 @@ export interface Activity {
   currency: string;
   order: number;
   place?: Place;
+  /**
+   * User-chosen transit mode for the segment that *leaves* this activity.
+   * When undefined, the routing layer auto-infers from distance.
+   */
+  transitMode?: 'walking' | 'cycling' | 'driving' | 'flight';
 }
 
 export interface Place {

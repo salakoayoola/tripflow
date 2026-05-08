@@ -1,5 +1,5 @@
-import { TripList } from "./components/trip/TripList";
+import { TripHero } from "./components/trip/TripHero";
 
 export default function Home() {
-  return <TripList />;
+  return <TripHero />;
 }

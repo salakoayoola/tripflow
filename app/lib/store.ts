@@ -8,24 +8,28 @@ interface TripStore {
   trips: Trip[];
   currentTripId: string | null;
   currentDayId: string | null;
-  
+  /** Activity that should be highlighted + flown-to on the map. Cleared by setting null. */
+  focusedActivityId: string | null;
+
   // Trip actions
   createTrip: (trip: Omit<Trip, 'id' | 'days' | 'createdAt' | 'updatedAt' | 'endDate' | 'currency'> & { endDate?: string; currency?: string }) => string;
   updateTrip: (id: string, updates: Partial<Trip>) => void;
   deleteTrip: (id: string) => void;
   setCurrentTrip: (id: string | null) => void;
-  
+
   // Day actions
   addDay: (tripId: string, date: string) => string;
+  appendDay: (tripId: string) => string | null;
   updateDay: (tripId: string, dayId: string, updates: Partial<Day>) => void;
   deleteDay: (tripId: string, dayId: string) => void;
   setCurrentDay: (dayId: string | null) => void;
-  
+
   // Activity actions
   addActivity: (tripId: string, dayId: string, activity: Omit<Activity, 'id' | 'order'>) => string;
   updateActivity: (tripId: string, dayId: string, activityId: string, updates: Partial<Activity>) => void;
   deleteActivity: (tripId: string, dayId: string, activityId: string) => void;
   reorderActivities: (tripId: string, dayId: string, activityIds: string[]) => void;
+  setFocusedActivity: (id: string | null) => void;
   
   // Place actions
   addPlaceToActivity: (tripId: string, dayId: string, activityId: string, place: Place) => void;
@@ -43,6 +47,7 @@ export const useTripStore = create<TripStore>()(
       trips: [],
       currentTripId: null,
       currentDayId: null,
+      focusedActivityId: null,
 
       createTrip: (tripData) => {
         const id = uuidv4();
@@ -119,16 +124,30 @@ export const useTripStore = create<TripStore>()(
           date,
           activities: []
         };
-        
+
         set((state) => ({
-          trips: state.trips.map((trip) =>
-            trip.id === tripId
-              ? { ...trip, days: [...trip.days, newDay], updatedAt: new Date().toISOString() }
-              : trip
-          )
+          trips: state.trips.map((trip) => {
+            if (trip.id !== tripId) return trip;
+            const days = [...trip.days, newDay];
+            // Keep trip.endDate in sync with the latest day.
+            const latest = days.reduce((max, d) => (d.date > max ? d.date : max), trip.endDate);
+            return { ...trip, days, endDate: latest, updatedAt: new Date().toISOString() };
+          })
         }));
-        
+
         return id;
+      },
+
+      appendDay: (tripId) => {
+        const trip = get().trips.find((t) => t.id === tripId);
+        if (!trip) return null;
+        // Date for the new day = (latest existing date) + 1, or trip.startDate
+        // if days are somehow empty.
+        const latest = trip.days.length > 0
+          ? trip.days.reduce((max, d) => (d.date > max ? d.date : max), trip.days[0].date)
+          : trip.startDate;
+        const nextDate = format(addDays(parseISO(latest), 1), 'yyyy-MM-dd');
+        return get().addDay(tripId, nextDate);
       },
 
       updateDay: (tripId, dayId, updates) => {
@@ -148,22 +167,38 @@ export const useTripStore = create<TripStore>()(
       },
 
       deleteDay: (tripId, dayId) => {
-        set((state) => ({
-          trips: state.trips.map((trip) =>
-            trip.id === tripId
-              ? {
-                  ...trip,
-                  days: trip.days.filter((day) => day.id !== dayId),
-                  updatedAt: new Date().toISOString()
-                }
-              : trip
-          ),
-          currentDayId: state.currentDayId === dayId ? null : state.currentDayId
-        }));
+        set((state) => {
+          let nextCurrentDayId = state.currentDayId;
+          const trips = state.trips.map((trip) => {
+            if (trip.id !== tripId) return trip;
+            const days = trip.days.filter((day) => day.id !== dayId);
+            // Trip must keep at least one day. Caller should guard.
+            if (days.length === 0) return trip;
+            // If we removed the currently-viewed day, fall back to the first remaining one.
+            if (state.currentDayId === dayId) {
+              nextCurrentDayId = days[0].id;
+            }
+            // Recompute startDate / endDate from the remaining days so the
+            // header range reflects the actual plan.
+            const dates = days.map((d) => d.date).sort();
+            return {
+              ...trip,
+              days,
+              startDate: dates[0],
+              endDate: dates[dates.length - 1],
+              updatedAt: new Date().toISOString(),
+            };
+          });
+          return { trips, currentDayId: nextCurrentDayId };
+        });
       },
 
       setCurrentDay: (dayId) => {
         set({ currentDayId: dayId });
+      },
+
+      setFocusedActivity: (id) => {
+        set({ focusedActivityId: id });
       },
 
       addActivity: (tripId, dayId, activityData) => {
