@@ -21,13 +21,32 @@ export async function GET(request: NextRequest) {
     ? (mode as TransitMode)
     : undefined;
 
-  const segment = await getRouteSegmentFromProviders(
-    fromLat,
-    fromLng,
-    toLat,
-    toLng,
-    overrideMode
-  );
+  // Backstop: provider chain has internal fallbacks, but if anything still
+  // throws (e.g., AbortController), serve a sentinel straight-line segment
+  // so the client never sees a 500.
+  let segment;
+  try {
+    segment = await getRouteSegmentFromProviders(
+      fromLat,
+      fromLng,
+      toLat,
+      toLng,
+      overrideMode
+    );
+  } catch {
+    segment = {
+      from: { lat: fromLat, lng: fromLng },
+      to: { lat: toLat, lng: toLng },
+      mode: overrideMode ?? ("driving" as TransitMode),
+      coords: [
+        [fromLat, fromLng],
+        [toLat, toLng],
+      ],
+      durationSeconds: 0,
+      distanceKm: 0,
+      fallback: true,
+    };
+  }
 
   return NextResponse.json(segment, {
     headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=3600" },

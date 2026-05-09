@@ -33,13 +33,21 @@ export async function GET(request: NextRequest) {
 
   const cacheKey = `${query}|${viewbox?.lat ?? ""}|${viewbox?.lng ?? ""}|${viewbox?.radius ?? ""}`;
 
-  const data = await getOrSetCachedAsync(
-    cache,
-    inFlight,
-    cacheKey,
-    CACHE_TTL_MS,
-    () => searchPlacesForActivityFromProviders(query, viewbox)
-  );
+  // Backstop: any uncaught failure in the provider chain (network, parse,
+  // upstream 500, etc.) returns an empty list with 200 instead of a 500.
+  // The UI already treats empty-results as "no matches" gracefully.
+  let data: ActivityPlaceResult[] = [];
+  try {
+    data = await getOrSetCachedAsync(
+      cache,
+      inFlight,
+      cacheKey,
+      CACHE_TTL_MS,
+      () => searchPlacesForActivityFromProviders(query, viewbox)
+    );
+  } catch {
+    data = [];
+  }
 
   return NextResponse.json(data, {
     headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=120" },

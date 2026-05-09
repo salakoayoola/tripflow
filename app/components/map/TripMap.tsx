@@ -175,16 +175,16 @@ export function TripMap({ tripId }: TripMapProps) {
     [placedByDay]
   );
 
-  // Activities to focus on. We restrict to the dominant geographic cluster
-  // so a single outlier (e.g., a departure airport on a different continent)
-  // doesn't drag the resting zoom to a world view.
-  const focusActivities = useMemo(() => {
-    if (currentDayId) {
-      const g = placedByDay.find((g) => g.dayId === currentDayId);
-      if (g && g.activities.length > 0) return dominantCluster(g.activities);
-    }
-    return dominantCluster(placedActivities);
-  }, [currentDayId, placedByDay, placedActivities]);
+  // Resting zoom = dominant geographic cluster across the WHOLE trip. We
+  // intentionally don't follow the active day here — scrolling through days
+  // shouldn't zoom the map; the user opted out of that whiplash. Day-level
+  // focus is reserved for explicit interactions (clicking an activity card
+  // flies to that stop). Outliers are dropped via clustering so a stray
+  // departure-airport on a different continent doesn't drag us to world view.
+  const focusActivities = useMemo(
+    () => dominantCluster(placedActivities),
+    [placedActivities]
+  );
 
   // Stable key over per-day waypoints — re-fetch routes when coords OR
   // user-chosen transit modes change.

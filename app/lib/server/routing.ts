@@ -9,6 +9,8 @@ export interface RouteSegment {
   coords: [number, number][];
   durationSeconds: number;
   distanceKm: number;
+  /** Set when neither Mapbox nor OSRM answered and we built a straight line locally. */
+  fallback?: boolean;
 }
 
 function decodePolyline(encoded: string): [number, number][] {
@@ -272,6 +274,7 @@ async function computeRouteSegment(
     ],
     distanceKm: straightKm,
     durationSeconds: Math.round((straightKm / fallbackSpeedKmh[mode]) * 3600),
+    fallback: true,
   };
 }
 
@@ -291,7 +294,11 @@ export async function getRouteSegmentFromProviders(
 
   const promise = computeRouteSegment(fromLat, fromLng, toLat, toLng, overrideMode)
     .then((segment) => {
-      cache.set(key, segment);
+      // Don't cache fallback (locally-computed straight line) — let the next
+      // request retry Mapbox/OSRM. Real responses cache normally.
+      if (!segment.fallback) {
+        cache.set(key, segment);
+      }
       return segment;
     })
     .finally(() => {

@@ -15,9 +15,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json([]);
   }
 
-  const data = await getOrSetCachedAsync(cache, inFlight, query, CACHE_TTL_MS, () =>
-    searchDestinationsFromProviders(query)
-  );
+  let data: DestinationResult[] = [];
+  try {
+    data = await getOrSetCachedAsync(cache, inFlight, query, CACHE_TTL_MS, () =>
+      searchDestinationsFromProviders(query)
+    );
+  } catch {
+    data = [];
+  }
 
   return NextResponse.json(data, {
     headers: { "Cache-Control": "public, max-age=120, stale-while-revalidate=300" },

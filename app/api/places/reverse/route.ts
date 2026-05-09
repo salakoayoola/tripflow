@@ -16,9 +16,14 @@ export async function GET(request: NextRequest) {
   }
 
   const cacheKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-  const data = await getOrSetCachedAsync(cache, inFlight, cacheKey, CACHE_TTL_MS, () =>
-    reverseGeocodeRaw(lat, lng)
-  );
+  let data: NominatimResult | null = null;
+  try {
+    data = await getOrSetCachedAsync(cache, inFlight, cacheKey, CACHE_TTL_MS, () =>
+      reverseGeocodeRaw(lat, lng)
+    );
+  } catch {
+    data = null;
+  }
 
   return NextResponse.json(data, {
     headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=1800" },

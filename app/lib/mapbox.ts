@@ -38,7 +38,21 @@ interface SearchBoxResponse {
 
 /* ─── Map Search Box poi_category → ActivityType ───────── */
 
-function inferTypeFromCategories(categories: string[] | undefined): ActivityType {
+function inferTypeFromCategories(
+  categories: string[] | undefined,
+  featureType?: string
+): ActivityType {
+  // Non-POI feature types — postcode, raw address, locality — don't have
+  // a meaningful activity category. Default them to CUSTOM rather than
+  // SIGHTSEEING so the user is nudged to set the right type explicitly.
+  if (
+    featureType === "postcode" ||
+    featureType === "address" ||
+    featureType === "locality" ||
+    featureType === "neighborhood"
+  ) {
+    return ActivityType.CUSTOM;
+  }
   if (!categories || categories.length === 0) return ActivityType.SIGHTSEEING;
   const set = new Set(categories.map((c) => c.toLowerCase()));
 
@@ -116,6 +130,8 @@ function inferTypeFromCategories(categories: string[] | undefined): ActivityType
   return ActivityType.SIGHTSEEING;
 }
 
+const FETCH_TIMEOUT_MS = 5000;
+
 async function fetchSearchBox(
   query: string,
   types: string,
@@ -135,10 +151,23 @@ async function fetchSearchBox(
     params.set("proximity", `${proximity.lng},${proximity.lat}`);
   }
 
-  const res = await fetch(`${SEARCH_BOX_FORWARD}?${params}`);
-  if (!res.ok) return [];
-  const data: SearchBoxResponse = await res.json();
-  return data.features || [];
+  // Soft-fail on any network or parse error — empty results is the right
+  // default. AbortController gives us a fast 5s ceiling instead of waiting
+  // for the platform's default ~12s connect timeout.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${SEARCH_BOX_FORWARD}?${params}`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) return [];
+    const data: SearchBoxResponse = await res.json();
+    return data.features || [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /* ─── Activity-level POI search ──────────────────────────── */
@@ -149,9 +178,13 @@ export async function searchPlacesViaMapbox(
 ): Promise<ActivityPlaceResult[]> {
   if (!query.trim() || query.length < 2) return [];
 
+  // Including `postcode` lets users paste a UK postcode (e.g. "SW1A 1AA") or
+  // a US ZIP (e.g. "10001") and get the area as a result. `address` covers
+  // street-level entries — Mapbox returns a postcode AND a street if both
+  // match, so the user can pick whichever is more specific.
   const features = await fetchSearchBox(
     query,
-    "poi,address,place",
+    "poi,address,place,postcode",
     proximity
   );
 
@@ -167,7 +200,7 @@ export async function searchPlacesViaMapbox(
       address: p.place_formatted || p.address || p.name,
       lat,
       lng,
-      type: inferTypeFromCategories(p.poi_category),
+      type: inferTypeFromCategories(p.poi_category, p.feature_type),
       source: "mapbox" as const,
     };
   });

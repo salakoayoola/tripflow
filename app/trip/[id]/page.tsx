@@ -102,10 +102,12 @@ export default function TripPage() {
                 {trip.title}
               </h1>
               <div className="flex items-center gap-3 text-sm text-[hsl(var(--text-secondary))]">
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-[hsl(var(--accent))]" />
-                  {trip.destination}
-                </span>
+                {trip.destination && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-[hsl(var(--accent))]" />
+                    {trip.destination}
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1">
                   <Calendar className="h-3.5 w-3.5 text-[hsl(var(--accent))]" />
                   {format(startDate, "MMM d")} – {format(endDate, "MMM d")}

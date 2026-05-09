@@ -26,6 +26,7 @@ import { TravelChip } from "./TravelChip";
 import { format, parseISO } from "date-fns";
 import {
   AlertTriangle,
+  Check,
   Clock,
   MapPin,
   Wallet,
@@ -40,6 +41,7 @@ import {
   X,
 } from "lucide-react";
 import { Fragment, useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
   DragEndEvent,
@@ -75,6 +77,7 @@ function InlineAddBar({
   destinationLng?: number;
 }) {
   const addActivity = useTripStore((state) => state.addActivity);
+  const updateTrip = useTripStore((state) => state.updateTrip);
   const trip = useTripStore((state) =>
     state.trips.find((t) => t.id === tripId)
   );
@@ -151,6 +154,22 @@ function InlineAddBar({
         },
         placeId: result.id,
       });
+
+      // Auto-anchor: trips created via the slim dialog have no destination
+      // coords. The first placed activity becomes the anchor so subsequent
+      // place searches get proximity bias. Also seed the destination string
+      // so the trip header has something to show.
+      if (trip && (trip.destinationLat == null || trip.destinationLng == null)) {
+        const inferredDest =
+          trip.destination && trip.destination.length > 0
+            ? trip.destination
+            : result.address || result.name;
+        updateTrip(tripId, {
+          destination: inferredDest,
+          destinationLat: result.lat,
+          destinationLng: result.lng,
+        });
+      }
       setQuery("");
       setResults([]);
       setOpen(false);
@@ -324,12 +343,52 @@ function ActivityCard({
   const setFocusedActivity = useTripStore((state) => state.setFocusedActivity);
   const isFocused = useTripStore((state) => state.focusedActivityId === activity.id);
   const [expanded, setExpanded] = useState(false);
+  const [typePickerOpen, setTypePickerOpen] = useState(false);
+  // Menu is rendered through a portal so it escapes the card's overflow-hidden.
+  // Position is pinned to the pill via getBoundingClientRect at open time;
+  // any scroll closes it (re-anchoring while open is more code than it's worth).
+  const typePillRef = useRef<HTMLButtonElement>(null);
+  const typeMenuRef = useRef<HTMLDivElement>(null);
+  const [typeMenuPos, setTypeMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [editData, setEditData] = useState({
     startTime: activity.startTime || "",
     duration: activity.duration?.toString() || "",
     cost: activity.cost?.toString() || "",
     notes: activity.notes || "",
   });
+
+  // Close on outside click + on any scroll.
+  useEffect(() => {
+    if (!typePickerOpen) return;
+    function handleClick(e: MouseEvent) {
+      const target = e.target as Node;
+      if (typePillRef.current?.contains(target)) return;
+      if (typeMenuRef.current?.contains(target)) return;
+      setTypePickerOpen(false);
+    }
+    function handleScroll() {
+      setTypePickerOpen(false);
+    }
+    document.addEventListener("mousedown", handleClick);
+    window.addEventListener("scroll", handleScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [typePickerOpen]);
+
+  const toggleTypePicker = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (typePickerOpen) {
+      setTypePickerOpen(false);
+      return;
+    }
+    if (typePillRef.current) {
+      const rect = typePillRef.current.getBoundingClientRect();
+      setTypeMenuPos({ top: rect.bottom + 4, left: rect.left });
+    }
+    setTypePickerOpen(true);
+  };
 
   const { hsl: colorHsl, icon: emoji } = getActivityStyle(activity.type);
 
@@ -436,15 +495,74 @@ function ActivityCard({
 
               {/* Metadata row */}
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span
-                  className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                <button
+                  ref={typePillRef}
+                  type="button"
+                  onClick={toggleTypePicker}
+                  aria-haspopup="menu"
+                  aria-expanded={typePickerOpen}
+                  aria-label={`Type: ${ActivityTypeLabels[activity.type]}. Click to change.`}
+                  className="group/typepill inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors"
                   style={{
-                    background: `hsl(${colorHsl} / 0.1)`,
+                    background: `hsl(${colorHsl} / 0.12)`,
                     color: `hsl(${colorHsl})`,
                   }}
                 >
                   {ActivityTypeLabels[activity.type]}
-                </span>
+                  <ChevronDown className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover/typepill:opacity-70" />
+                </button>
+
+                {typePickerOpen && typeMenuPos &&
+                  createPortal(
+                    <div
+                      ref={typeMenuRef}
+                      role="menu"
+                      className="fixed z-50 w-44 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--bg-elevated))] p-1 shadow-xl"
+                      style={{ top: typeMenuPos.top, left: typeMenuPos.left }}
+                    >
+                      {Object.values(ActivityType).map((t) => {
+                        const style = getActivityStyle(t);
+                        const selected = t === activity.type;
+                        return (
+                          <button
+                            key={t}
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (t !== activity.type) {
+                                updateActivity(tripId, dayId, activity.id, { type: t });
+                              }
+                              setTypePickerOpen(false);
+                            }}
+                            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              selected
+                                ? "bg-[hsl(var(--bg-secondary))]"
+                                : "hover:bg-[hsl(var(--bg-secondary))]"
+                            }`}
+                          >
+                            <span className="w-4 text-center text-sm">{style.icon}</span>
+                            <span
+                              className="flex-1"
+                              style={{
+                                color: selected
+                                  ? `hsl(${style.hsl})`
+                                  : "hsl(var(--text-primary))",
+                              }}
+                            >
+                              {ActivityTypeLabels[t]}
+                            </span>
+                            {selected && (
+                              <Check
+                                className="h-3 w-3"
+                                style={{ color: `hsl(${style.hsl})` }}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>,
+                    document.body
+                  )}
 
                 {activity.startTime && (
                   <span className="inline-flex items-center gap-1 text-xs text-[hsl(var(--text-secondary))]">

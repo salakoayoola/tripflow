@@ -7,6 +7,13 @@ export interface RouteSegment {
   coords: [number, number][];
   durationSeconds: number;
   distanceKm: number;
+  /**
+   * True when this segment was computed locally (haversine + speed estimate)
+   * because Mapbox/OSRM didn't respond. Callers should not cache fallback
+   * segments so a brief outage doesn't leave stale straight lines on screen
+   * for the rest of the cache TTL.
+   */
+  fallback?: boolean;
 }
 
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -55,6 +62,7 @@ function getFallbackSegment(
     ],
     distanceKm: km,
     durationSeconds: Math.round((km / speedKmh[resolvedMode]) * 3600),
+    fallback: true,
   };
 }
 
@@ -120,7 +128,11 @@ export async function getRouteSegment(
 
   const promise = fetchRouteSegment(fromLat, fromLng, toLat, toLng, overrideMode)
     .then((segment) => {
-      routeCache.set(key, { segment, expiresAt: Date.now() + ROUTE_TTL_MS });
+      // Don't cache fallback segments — once the network recovers, the next
+      // request should re-fetch real geometry instead of serving stale lines.
+      if (!segment.fallback) {
+        routeCache.set(key, { segment, expiresAt: Date.now() + ROUTE_TTL_MS });
+      }
       return segment;
     })
     .finally(() => {

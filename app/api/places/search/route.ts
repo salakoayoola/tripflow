@@ -17,9 +17,14 @@ export async function GET(request: NextRequest) {
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(20, limit)) : 10;
   const cacheKey = `${query}|${safeLimit}`;
 
-  const data = await getOrSetCachedAsync(cache, inFlight, cacheKey, CACHE_TTL_MS, () =>
-    searchPlacesRaw(query, safeLimit)
-  );
+  let data: NominatimResult[] = [];
+  try {
+    data = await getOrSetCachedAsync(cache, inFlight, cacheKey, CACHE_TTL_MS, () =>
+      searchPlacesRaw(query, safeLimit)
+    );
+  } catch {
+    data = [];
+  }
 
   return NextResponse.json(data, {
     headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=120" },

@@ -48,9 +48,12 @@ function TripCard({
     "/images/card-santorini.png",
     "/images/hero-amalfi.png",
   ];
+  // Cover image is stable per-trip — derived from whatever string we have
+  // (destination once anchored, else title) so the card doesn't reshuffle
+  // when the user adds the first place.
+  const coverSeed = trip.destination || trip.title || "";
   const coverIndex =
-    trip.destination.split("").reduce((a, c) => a + c.charCodeAt(0), 0) %
-    covers.length;
+    coverSeed.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % covers.length;
 
   return (
     <article className="group relative overflow-hidden rounded-2xl bg-[hsl(var(--bg-elevated))] shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
@@ -66,7 +69,7 @@ function TripCard({
         <div className="relative h-44 overflow-hidden">
           <Image
             src={trip.coverImage || covers[coverIndex]}
-            alt={trip.destination}
+            alt={trip.destination || trip.title}
             fill
             className="object-cover transition-transform duration-500 group-hover:scale-105"
           />
@@ -76,10 +79,12 @@ function TripCard({
             <h3 className="text-lg font-semibold text-white drop-shadow-sm">
               {trip.title}
             </h3>
-            <div className="flex items-center gap-1.5 text-sm text-white/80">
-              <MapPin className="h-3 w-3" />
-              {trip.destination}
-            </div>
+            {trip.destination && (
+              <div className="flex items-center gap-1.5 text-sm text-white/80">
+                <MapPin className="h-3 w-3" />
+                {trip.destination}
+              </div>
+            )}
           </div>
         </div>
 
