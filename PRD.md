@@ -48,65 +48,79 @@ Tinerari provides a unified, privacy-focused trip planning experience with:
 #### 3.1.1 Trip Management
 | Feature | Description | Priority | Status |
 |---------|-------------|----------|--------|
-| Create Trip | Create new trip with title, destination, dates | P0 | ✅ |
-| Edit Trip | Modify trip metadata | P0 | ✅ |
-| Delete Trip | Remove trip with confirmation | P0 | ✅ |
-| Trip List View | Dashboard showing all trips with thumbnails | P0 | ✅ |
-| Trip Duplication | Clone existing trip as template | P1 | 🔲 |
+| Create Trip | Slim creation: trip name + start date only | P0 | ✅ |
+| Delete Trip | Remove trip from dashboard (no confirmation yet) | P0 | ✅ |
+| Trip List View | Dashboard showing all trips with cover images | P0 | ✅ |
+| Edit Trip Metadata | Rename, reschedule, change budget after creation | P0 | 🔲 (tracked) |
+| Add / Remove Days | UI on day tabs, recomputes trip start/end | P0 | ✅ |
+| Auto-anchor | First placed activity sets destination coords | P1 | ✅ |
+| Trip Duplication | Clone existing trip as template | P2 | 🔲 |
 | Trip Templates | Pre-built itineraries for popular destinations | P2 | 🔲 |
 
 **Trip Metadata Fields:**
-- Title (required, max 100 chars)
-- Destination (required, location search)
-- Start Date & End Date (required, date picker)
-- Description (optional, textarea)
-- Cover Image (optional, URL or upload)
+- Title (required, free-form)
+- Destination (auto-derived from first placed activity; optional)
+- Destination coordinates (auto-set when first place is added)
+- Start Date (required at creation; recomputed when days are removed)
+- End Date (auto-derived from days array)
+- Cover Image (optional, currently picked from a small bundled set by hash of destination/title)
 - Budget Limit (optional, number with currency)
-- Currency (default: USD, dropdown)
-- Trip Status (planning, active, completed)
+- Currency (default: USD)
 
 #### 3.1.2 Day-by-Day Itinerary
 | Feature | Description | Priority | Status |
 |---------|-------------|----------|--------|
 | Auto-generate Days | Create days based on trip duration | P0 | ✅ |
-| Day Navigation | Tab or sidebar navigation between days | P0 | ✅ |
-| Add Activity | Create activity with details | P0 | ✅ |
-| Edit Activity | Modify activity properties | P0 | ✅ |
-| Delete Activity | Remove with undo option | P0 | ✅ |
-| Drag-and-Drop Reordering | Reorder activities within day | P1 | 🔲 |
-| Time Scheduling | Set start time and duration | P1 | 🔲 |
-| Activity Types | Categorize activities | P0 | ✅ |
-| Day Notes | Free-text notes for each day | P1 | 🔲 |
+| Day Navigation | Sticky day tabs with scroll-spy on continuous scroll | P0 | ✅ |
+| Add Day | `+ Add day` tile after the last day tab | P0 | ✅ |
+| Remove Day | Hover `×` on day tab; confirms when day has activities | P0 | ✅ |
+| Add Activity | Inline place search per day | P0 | ✅ |
+| Edit Activity | Inline edit panel (Starts / Duration / Cost / Notes) | P0 | ✅ |
+| Delete Activity | Remove from card actions (no undo) | P0 | ✅ |
+| Drag-and-Drop Reordering | Reorder activities within day (@dnd-kit, keyboard ok) | P1 | ✅ |
+| Time Scheduling | Start time + natural-language duration | P1 | ✅ |
+| Time Range Display | `10:00 AM → 11:30 AM · 1h 30m` on every card | P1 | ✅ |
+| Day Total Duration | `🕐 4h 30m` mono chip in day header | P1 | ✅ |
+| Overlap Warning | Red chip when activity starts before previous ends | P1 | ✅ |
+| Activity Types | 7 types selectable; in-card type picker | P0 | ✅ |
+| Travel Chips | Walk/Bike/Drive/Flight inferred between consecutive placed stops | P1 | ✅ |
+| Travel Mode Override | Click chip → pick mode → time + line update | P1 | ✅ |
+| Day Notes | Free-text notes for each day | P2 | 🔲 |
 
-**Activity Types:**
+**Activity Types** (current set, 7):
 - 🏛️ Sightseeing (museums, landmarks, tours)
-- 🍽️ Food & Dining (restaurants, cafes, bars)
+- 🍽️ Food & Drink (restaurants, cafes, bars)
 - 🚗 Transport (flights, trains, car rental)
 - 🏨 Accommodation (hotels, Airbnb)
 - 🛍️ Shopping (markets, stores)
-- 🎭 Entertainment (shows, events, nightlife)
-- 🌳 Outdoor (hiking, beaches, parks)
-- 📝 Custom (anything else)
+- 🎯 Activity (parks, hikes, beaches, sports)
+- 📝 Custom (anything else, including raw addresses / postcodes)
+
+`Entertainment` and `Outdoor` from the original spec were merged into
+`Activity` to keep the picker scannable.
 
 **Activity Fields:**
 - Title (required)
-- Type (required, select from above)
-- Place/Location (optional, link to place)
+- Type (required, in-card picker, 7 options)
+- Place / Location (optional; carries lat/lng for the map)
 - Start Time (optional, time picker)
-- Duration (optional, minutes)
-- Notes (optional, rich text)
+- Duration (optional, free-text NL parser: `90`, `1h30`, `1.5h`, `2h 5`, …)
+- Notes (optional)
 - Cost (optional, amount + currency)
-- Booking Reference (optional)
+- Transit Mode to next stop (optional — Walk / Bike / Drive / Flight / Auto)
+- Booking Reference (planned, not implemented)
 
 #### 3.1.3 Places & Search
 | Feature | Description | Priority | Status |
 |---------|-------------|----------|--------|
-| Place Search | Search locations via Nominatim | P0 | ✅ |
+| Place Search | Mapbox Search Box (POI / address / place / postcode) when token set; Nominatim fallback | P0 | ✅ |
+| Postcode Support | UK postcodes (`SW1A 1AA`) and US ZIPs (`10001`) resolve to coords | P1 | ✅ |
+| Airport Code Lookup | Bundled `airports.json` matches IATA / ICAO codes (`TIA`, `JFK`, …) offline | P1 | ✅ |
+| Proximity Bias | Search biased to trip's destination coords (auto-anchored after first place) | P1 | ✅ |
+| Custom Places | "Add as custom activity" freeform entry from search bar | P1 | ✅ |
+| Place Photos | Unsplash thumbnails per placed activity (when key configured) | P2 | ✅ |
 | Place Details | View place information | P0 | ✅ |
 | Save Places | Store places in trip | P0 | ✅ |
-| Add to Itinerary | Quick-add place to day | P0 | ✅ |
-| Custom Places | Add places not in database | P1 | 🔲 |
-| Place Photos | Display images if available | P2 | 🔲 |
 | Opening Hours | Show business hours | P2 | 🔲 |
 
 **Place Data Model:**
@@ -131,20 +145,17 @@ interface Place {
 #### 3.1.4 Map Integration
 | Feature | Description | Priority | Status |
 |---------|-------------|----------|--------|
-| Interactive Map | Leaflet.js with zoom/pan | P0 | ✅ |
-| Activity Markers | Show all activities for day | P0 | ✅ |
-| Place Markers | Show saved places | P0 | ✅ |
-| Click to Add | Click map to create activity | P1 | 🔲 |
-| Route Visualization | Lines between activities | P2 | 🔲 |
-| Marker Clustering | Group nearby markers | P2 | 🔲 |
-| Map Styles | Different tile layers | P2 | 🔲 |
-| Auto-fit Bounds | Center map on activities | P0 | ✅ |
-
-**Map Features:**
-- Color-coded markers by activity type
-- Popup on click showing activity/place details
-- Quick actions in popup (edit, delete, navigate)
-- Day filtering (show only selected day's activities)
+| Interactive Map | Mapbox GL `dark-v11` via `react-map-gl/mapbox` | P0 | ✅ |
+| Hero Globe | Mapbox GL globe projection on `/`, auto-spinning, lazy-loaded | P1 | ✅ |
+| Activity Markers | Per-day numbered, accent-colored, faded for non-current day | P0 | ✅ |
+| Smart Resting Zoom | Cluster activities (50 km haversine), fit to dominant cluster | P1 | ✅ |
+| Click-to-fly | Click activity card → fly map to that stop | P1 | ✅ |
+| Click-to-deselect | Click map / press ESC → return to resting cluster | P1 | ✅ |
+| Route Visualization | Per-mode polylines (Walk dashed green, Bike dashed blue, Drive solid orange, Flight great-circle violet) | P2 | ✅ |
+| Per-day route grouping | Routes only connect activities within the same day | P2 | ✅ |
+| Auto-fit Bounds | Fits the dominant cluster, not raw bounds | P0 | ✅ |
+| Click to Add (map) | Click map to create activity | P2 | 🔲 |
+| Marker Clustering (visual) | Visually cluster overlapping pins | P3 | 🔲 |
 
 #### 3.1.5 Budget Tracking
 | Feature | Description | Priority | Status |
@@ -165,12 +176,21 @@ interface Place {
 #### 3.1.6 Export & Sharing
 | Feature | Description | Priority | Status |
 |---------|-------------|----------|--------|
-| PDF Export | Printable itinerary | P1 | 🔲 |
-| JSON Export | Backup data | P0 | 🔲 |
-| JSON Import | Restore data | P0 | 🔲 |
-| Calendar Export | ICS format | P2 | 🔲 |
+| JSON Export | Backup data | P0 | 🔲 (tracked) |
+| JSON Import | Restore data | P0 | 🔲 (tracked) |
+| PDF Export | Printable itinerary | P1 | 🔲 (tracked) |
 | Print View | Optimized for printing | P1 | 🔲 |
-| Share Link | Read-only URL | P2 | 🔲 |
+| Calendar Export | ICS format | P2 | 🔲 |
+| Share Link | Read-only URL | P2 | 🔲 (tracked, depends on cloud sync) |
+
+#### 3.1.7 Demo-mode Password Gate
+| Feature | Description | Priority | Status |
+|---------|-------------|----------|--------|
+| Optional gate | `/trips`, `/trip/*`, upstream API routes require password when `DEMO_PASSWORD` is set | P1 | ✅ |
+| Public hero | `/` and `/unlock` stay public | P1 | ✅ |
+| Cookie-based session | 24h httpOnly cookie set on successful unlock | P1 | ✅ |
+| API gate | Same middleware returns 401 for `/api/places/*`, `/api/routing/*`, `/api/photos/*` without the cookie | P1 | ✅ |
+| Auto-disable | Gate is a no-op when `DEMO_PASSWORD` is unset (self-hosters keep open access) | P1 | ✅ |
 
 ### 3.2 Future Features (Phase 2+)
 
@@ -254,31 +274,44 @@ User Flow:
 #### Frontend
 | Category | Technology | Version |
 |----------|------------|---------|
-| Framework | Next.js | 14.x |
+| Framework | Next.js (App Router + Edge middleware) | 14.x |
 | Language | TypeScript | 5.x |
-| Styling | Tailwind CSS | 3.x |
-| UI Components | shadcn/ui | Latest |
-| State Management | Zustand | 4.x |
-| Maps | Leaflet + React-Leaflet | 1.9.x |
-| Drag & Drop | @dnd-kit | 6.x |
-| Forms | React Hook Form + Zod | 7.x + 3.x |
+| Styling | Tailwind CSS, semantic CSS vars | 3.x |
+| State Management | Zustand (`persist` to localStorage) | 4.x |
+| Maps | Mapbox GL JS via `react-map-gl/mapbox` | mapbox-gl 3.x |
+| Drag & Drop | @dnd-kit/core + @dnd-kit/sortable | 6.x |
 | Dates | date-fns | 3.x |
 | Icons | Lucide React | 0.x |
 
-#### Backend (Phase 2)
+#### Server-side providers (proxied through Next.js Route Handlers)
+| Category | Provider | Notes |
+|----------|----------|-------|
+| Geocoding (POI / address / postcode) | Mapbox Search Box | Primary when `NEXT_PUBLIC_MAPBOX_TOKEN` set |
+| Geocoding (fallback) | OpenStreetMap Nominatim | Always available, used when no Mapbox token |
+| Directions / per-mode timing | Mapbox Directions | Primary when token set; OSRM demo as last resort |
+| Airport codes | Bundled `app/lib/airports.json` | ~110 major airports, IATA + ICAO + lat/lng |
+| Photos | Unsplash | Server-side via `UNSPLASH_ACCESS_KEY`, 50 req/hr free tier |
+
+Each server route ships an in-memory cache (`Map`) with TTL, in-flight
+dedup, soft-fail on upstream timeout, and (for Unsplash) a sliding-window
+40 req/hr ceiling. Fallback (locally-computed straight-line) route segments
+are explicitly flagged and skipped from caching so a brief outage doesn't
+strand stale lines.
+
+#### Future / not yet adopted
 | Category | Technology |
 |----------|------------|
-| Database | Supabase (PostgreSQL) |
-| Auth | Supabase Auth |
+| Cloud Database | Supabase (PostgreSQL) — opt-in sync |
+| Auth | Supabase Auth — when sync lands |
 | Real-time | Supabase Realtime |
-| Storage | Supabase Storage |
+| Storage | Supabase Storage (cover images, attachments) |
 
 ### 5.2 Data Architecture
 
 #### Storage Strategy
-- **Primary**: LocalStorage (offline-first)
-- **Sync**: Optional Supabase for multi-device
-- **Backup**: JSON export/import
+- **Primary**: LocalStorage (offline-first), keyed `tinerari-storage`.
+- **Backup**: JSON export/import (planned, tracked).
+- **Sync**: Optional Supabase for multi-device (planned, tracked).
 
 #### State Management
 ```typescript
@@ -507,42 +540,86 @@ tinerari/
 ## 8. Security & Privacy
 
 ### 8.1 Data Storage
-- All data stored locally by default
-- No tracking or analytics without consent
-- Optional cloud sync with user-controlled keys
+- All trip data lives in browser LocalStorage; nothing leaves the device
+  unless the user explicitly opts in to cloud sync (not yet shipped).
+- No tracking, no analytics, no telemetry.
+- Future cloud sync will be opt-in and use user-controlled credentials.
 
-### 8.2 API Security
-- No API keys required for Nominatim
-- Rate limiting respected (1 req/sec)
-- HTTPS only
+### 8.2 Provider tokens
+- `NEXT_PUBLIC_MAPBOX_TOKEN` is intentionally exposed to the client (Mapbox
+  GL JS needs it to render tiles + the globe). Mapbox treats public tokens
+  as scoped — restrict by URL in the Mapbox dashboard.
+- `UNSPLASH_ACCESS_KEY` stays server-only (`process.env`) and is read only
+  by `/api/photos/unsplash`. Client never sees it.
+- All upstream calls go through Next.js Route Handlers so we control
+  caching, retry, and rate limiting in one place.
+
+### 8.3 Demo-mode password gate
+- When `DEMO_PASSWORD` is set on the server, the Edge middleware redirects
+  unauthenticated visitors from `/trips`, `/trip/*` to `/unlock`, and
+  returns 401 from `/api/places/*`, `/api/routing/*`, `/api/photos/*`.
+- `/api/unlock` validates the password, sets an `httpOnly`, `sameSite=lax`,
+  24h cookie. `secure` flag is set in production.
+- The hero `/` and `/unlock` itself stay public so the marketing surface
+  is reachable.
+- `DEMO_PASSWORD` unset → middleware passes everything through, no gate.
+  This is a **shared-secret** gate suitable for sharing a deploy with a
+  small audience; it is **not user authentication** and stores no
+  per-user state.
+
+### 8.4 API resilience
+- Every server proxy soft-fails on upstream timeout / non-2xx by returning
+  empty data (or null for reverse-geocode), never a 500.
+- Mapbox Search Box fetch wrapped with AbortController (5s ceiling).
+- Unsplash bounded by a sliding-window 40 req/hr ceiling (under the free
+  tier's 50/hr).
+
+### 8.5 Transport
+- HTTPS only in production.
 
 ---
 
 ## 9. Implementation Roadmap
 
-### Phase 1: Core MVP (Weeks 1-2)
-- [x] Project setup with Next.js + Tailwind + shadcn
-- [x] Basic trip CRUD
-- [x] Day generation
-- [x] Activity CRUD
-- [x] LocalStorage persistence
-- [x] Basic map integration
+### Phase 1: Core MVP — ✅ Shipped
+- [x] Next.js 14 + Tailwind setup
+- [x] Trip CRUD + day generation + day add/remove
+- [x] Activity CRUD with drag-and-drop reordering (@dnd-kit)
+- [x] LocalStorage persistence via Zustand
+- [x] Place search via Mapbox Search Box (POI / address / postcode)
+  with airport-code lookup and Nominatim fallback
+- [x] Budget tracking (per-activity costs + day totals + trip total)
+- [x] Activity types with in-card type picker
 
-### Phase 2: Essential Features (Weeks 3-4)
-- [ ] Place search with Nominatim
-- [ ] Drag-and-drop reordering
-- [ ] Activity types with icons
-- [ ] Budget tracking
-- [ ] Responsive design polish
+### Phase 2: Map + UX polish — ✅ Shipped
+- [x] Mapbox GL `dark-v11` map with per-day route polylines
+- [x] Per-mode routing (Walk / Bike / Drive / Flight) with user override
+- [x] Smart cluster resting zoom + click-to-fly + ESC-to-reset
+- [x] Time UX: start→end ranges, NL duration, day totals, overlap warnings
+- [x] Mapbox GL globe hero on `/` with auto-rotation
+- [x] Unsplash thumbnails with TTL cache + rate limit
+- [x] Dark theme as default via semantic CSS variables
 
-### Phase 3: Polish & Export (Weeks 5-6)
-- [ ] PDF export
-- [ ] JSON import/export
-- [ ] Print styles
-- [ ] Empty states & onboarding
-- [ ] Performance optimization
+### Phase 3: Deployment — ✅ Shipped
+- [x] Server-side API routes for all upstream providers
+- [x] Soft-fail caches + fallback non-caching
+- [x] Demo-password gate via Edge middleware
+- [x] Vercel-friendly, env-var-driven deployment
 
-### Phase 4: Collaboration (Future)
+### Phase 4: Persistence & sharing — 🔲 Tracked
+- [ ] JSON import / export
+- [ ] Trip metadata edit (rename, reschedule, change budget)
+- [ ] Optional Supabase cloud sync (auth + RLS-scoped trip rows)
+- [ ] Read-only share links (depends on cloud sync)
+- [ ] Print / PDF export
+- [ ] Calendar (ICS) export
+
+### Phase 5: Tests + AI — 🔲 Tracked
+- [ ] Vitest + React Testing Library (zero coverage today)
+- [ ] AI itinerary draft generation
+- [ ] Smart suggestions based on destination + dates
+
+### Phase 6: Collaboration (Future)
 - [ ] Supabase integration
 - [ ] User accounts
 - [ ] Real-time sync
@@ -579,6 +656,25 @@ MIT License - Open source, self-hostable
 
 ---
 
-**Document Version**: 2.0  
-**Last Updated**: 2026-04-21  
+**Document Version**: 3.0
+**Last Updated**: 2026-05-09
 **Author**: Ayoola Salako
+
+### Changelog vs v2.0
+- Phases 1-3 marked shipped; Phase 4-6 reflect current backlog tracked in
+  GitHub issues.
+- Map stack: Leaflet → Mapbox GL.
+- Geocoding stack: Nominatim-only → Mapbox Search Box (primary) +
+  Nominatim (fallback) + bundled airports + postcode support.
+- Routing: OSRM-only (car-profile-only on the demo server) → Mapbox
+  Directions per-mode with OSRM as last-resort fallback.
+- Activity types collapsed from 8 → 7 (Entertainment + Outdoor merged
+  into Activity).
+- Trip creation flow simplified to name + date; destination derived from
+  first placed activity.
+- Theme: warm cream light → dark default with semantic CSS vars.
+- Added: drag-and-drop, time UX (NL duration, ranges, overlaps, day
+  totals), in-card type picker, per-mode travel chips, Unsplash photos,
+  smart cluster resting zoom, click-to-focus, day add/remove.
+- Added: server-side proxy routes with caching + rate limiting +
+  soft-fail; fallback non-caching; demo-password gate via Edge middleware.
