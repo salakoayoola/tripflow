@@ -2,13 +2,20 @@
 # Deployed by `deploy tripflow`, which builds this, waits on the healthcheck
 # below, and rolls back to the previous commit if it never goes healthy.
 #
-# Requires ~/docker/tripflow/.env on the host providing DOMAIN.
+# Requires ~/docker/tripflow/.env on the host providing DOMAIN and the tokens
+# listed in .env.example. Every value is optional except DOMAIN — the app
+# degrades gracefully (Nominatim geocoding, no globe, no photos, no gate).
 
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Build-time: Next inlines NEXT_PUBLIC_* into the client bundle.
+        # Changing these in .env requires a rebuild, which `deploy` always does.
+        NEXT_PUBLIC_MAPBOX_TOKEN: "${NEXT_PUBLIC_MAPBOX_TOKEN:-}"
+        NEXT_PUBLIC_UNSPLASH_ACCESS_KEY: "${NEXT_PUBLIC_UNSPLASH_ACCESS_KEY:-}"
     image: tripflow
     container_name: tripflow
     restart: unless-stopped
@@ -19,6 +26,11 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
+      # Runtime-only: read by middleware and the server API routes, so these
+      # stay out of the image and can change without a rebuild.
+      - DEMO_PASSWORD=${DEMO_PASSWORD:-}
+      - MAPBOX_TOKEN=${MAPBOX_TOKEN:-}
+      - UNSPLASH_ACCESS_KEY=${UNSPLASH_ACCESS_KEY:-}
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=frontend"

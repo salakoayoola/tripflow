@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # Build stage
 FROM node:20-alpine AS builder
 
@@ -9,6 +10,15 @@ RUN npm ci
 
 # Copy source code
 COPY . .
+
+# NEXT_PUBLIC_* values are inlined into the client bundle by `next build`, so
+# they have to be present here — supplying them only at runtime leaves the
+# globe and photo thumbnails silently unconfigured. Both are publishable
+# (client-visible) tokens; server-only secrets stay out of the image.
+ARG NEXT_PUBLIC_MAPBOX_TOKEN=""
+ARG NEXT_PUBLIC_UNSPLASH_ACCESS_KEY=""
+ENV NEXT_PUBLIC_MAPBOX_TOKEN=$NEXT_PUBLIC_MAPBOX_TOKEN
+ENV NEXT_PUBLIC_UNSPLASH_ACCESS_KEY=$NEXT_PUBLIC_UNSPLASH_ACCESS_KEY
 
 # Build the Next.js app
 ENV NEXT_TELEMETRY_DISABLED=1
