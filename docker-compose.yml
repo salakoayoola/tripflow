@@ -1,0 +1,42 @@
+# Production deployment on prod-ItuBoboTheBuilder.
+# Deployed by `deploy tripflow`, which builds this, waits on the healthcheck
+# below, and rolls back to the previous commit if it never goes healthy.
+#
+# Requires ~/docker/tripflow/.env on the host providing DOMAIN.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tripflow
+    container_name: tripflow
+    restart: unless-stopped
+    # No host ports — Traefik reaches this over the `frontend` network.
+    networks:
+      - frontend
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=frontend"
+      - "traefik.http.routers.tripflow.entrypoints=websecure"
+      - "traefik.http.routers.tripflow.rule=Host(`tripflow.${DOMAIN}`)"
+      - "traefik.http.routers.tripflow.tls=true"
+      - "traefik.http.routers.tripflow.tls.certresolver=cloudflare"
+      - "traefik.http.routers.tripflow.service=tripflow"
+      - "traefik.http.services.tripflow.loadbalancer.server.port=3000"
+      # Built from source by `deploy`, so Watchtower must not pull over it.
+      - "com.centurylinklabs.watchtower.enable=false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+networks:
+  frontend:
+    external: true
