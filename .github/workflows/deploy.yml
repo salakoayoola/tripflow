@@ -4,8 +4,16 @@
 # which builds, health-checks and rolls back on failure. Nothing is installed
 # on prod, and no inbound port is exposed.
 #
-# Repo secrets:    TS_OAUTH_CLIENT_ID  TS_OAUTH_SECRET  PROD_SSH_KEY
+# Repo secrets:    TS_AUTHKEY  PROD_SSH_KEY
 # Repo variables:  PROD_HOST  PROD_USER  (both have defaults below)
+#
+# TS_AUTHKEY is a Tailscale auth key (Settings -> Keys -> Generate auth key)
+# marked Reusable + Ephemeral and tagged tag:ci. Ephemeral means the runner
+# removes itself from the tailnet when the job ends, so CI leaves no device
+# behind. Auth keys expire after at most 90 days — when deploys start failing
+# at the "Join tailnet" step, that's why. Generate a new one and update the
+# secret. (An OAuth client under Settings -> OAuth clients never expires, if
+# you'd rather not rotate.)
 
 name: Deploy to prod
 
@@ -37,9 +45,7 @@ jobs:
       - name: Join tailnet
         uses: tailscale/github-action@v3
         with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
+          authkey: ${{ secrets.TS_AUTHKEY }}
 
       - name: Configure SSH
         env:
